@@ -1,0 +1,37 @@
+# ============================================================
+#  rag-agent — профиль GigaChat 4 37B-A4B
+#
+#  !!! ВНИМАНИЕ, ЛИЦЕНЗИЯ !!!
+#  Веса 37B-A4B распространяются по Noncommercial License
+#  for Individuals 1.0: ТОЛЬКО личное некоммерческое использование.
+#  Нельзя использовать в продукте, за который берут деньги,
+#  нельзя распространять как часть коммерческого продукта.
+#
+#  Для коммерции:
+#    · GigaChat 4 708B-A41B (MIT)      -> config/settings.gigachat4-708b.toml
+#    · Qwen2.5-7B (Apache 2.0, дефолт) -> config/settings.toml
+#
+#  Это самый лёгкий вариант GigaChat 4: Q4_K_M ≈ 23.3 ГБ,
+#  комфортно только при 32 ГБ RAM или 24 ГБ VRAM.
+#
+#  Запуск:
+#      .\scripts\serve_llm.ps1 -Context 2048 -GpuLayers 20
+#      python scripts/ask.py "вопрос" --config config/settings.gigachat4-37b.toml
+# ============================================================
+
+[llm]
+provider = "llama.cpp"
+model = "gigachat4"
+base_url = "http://127.0.0.1:8080/v1"
+api_key = "local"
+temperature = 0.2
+num_ctx = 4096
+max_tokens = 1024
+timeout_seconds = 600
+reasoning = false
+
+[embeddings]
+provider = "ollama"
+model = "bge-m3"
+dimension = 1024
+base_url = "http://127.0.0.1:11434"
