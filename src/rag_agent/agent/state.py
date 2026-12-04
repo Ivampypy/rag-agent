@@ -15,10 +15,19 @@ class AgentState(str, Enum):
     TALK = "talk"
     THINK = "think"
     SLEEP = "sleep"
+    # Пробуждение — короткая анимация, проигрывается один раз
+    WAKE = "wake"
+    # Поднятая лапа — жест, проигрывается один раз
+    PAW = "paw"
 
     @property
     def moves(self) -> bool:
         return self is AgentState.WALK
+
+    @property
+    def one_shot(self) -> bool:
+        """Анимация проигрывается один раз и возвращает в покой."""
+        return self in {AgentState.WAKE, AgentState.PAW}
 
 
 @dataclass(frozen=True, slots=True)
