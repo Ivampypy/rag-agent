@@ -1,0 +1,32 @@
+# ============================================================
+#  rag-agent — профиль GigaChat 4 708B-A41B (MIT)
+#
+#  Лицензия MIT: коммерческое использование разрешено.
+#  Цена — железо: Q4_K_M это 9 шардов, ~429 ГБ; нужен сервер
+#  с большим объёмом RAM или несколько GPU.
+#
+#  Запуск:
+#      .\scripts\serve_llm.ps1 -ModelPath <...>-00001-of-00009.gguf -Context 8192
+#      python scripts/ask.py "вопрос" --config config/settings.gigachat4-708b.toml
+#
+#  Незаданные секции берут значения по умолчанию из кода,
+#  пути считаются от корня проекта.
+# ============================================================
+
+[llm]
+provider = "llama.cpp"
+model = "gigachat4"
+base_url = "http://127.0.0.1:8080/v1"
+api_key = "local"
+temperature = 0.2
+num_ctx = 8192
+max_tokens = 1024
+timeout_seconds = 600
+# false — instant (быстро), true — reasoning (точнее, но дольше)
+reasoning = false
+
+[embeddings]
+provider = "ollama"
+model = "bge-m3"
+dimension = 1024
+base_url = "http://127.0.0.1:11434"
