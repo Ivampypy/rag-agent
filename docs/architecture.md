@@ -1,7 +1,10 @@
 # Архитектура rag-agent
 
 Локальный RAG-агент: работает **только** с документами пользователя, без выхода в интернет.
-Всё состояние лежит на диске в каталоге проекта.
+Всё состояние лежит на диске в каталоге проекта. Модели — локальные (Ollama).
+
+Обоснование выбора моделей — в [decisions.md](decisions.md).
+Где живёт движение персонажа и как подключить видео — в [agent-interface.md](agent-interface.md).
 
 ## Где живут данные
 
@@ -10,12 +13,13 @@
 | Исходные документы пользователя | `data/raw/` | нет (`.gitignore`) |
 | Нормализованный текст | `data/processed/documents.jsonl` | нет |
 | Векторная БД ChromaDB | `data/index/chroma/` | нет |
+| Аватары пользователя | `data/assets/avatars/<имя>/` | нет |
 | Веса моделей (эмбеддинги, LLM) | `models/` | нет |
 | Логи | `logs/` | нет |
-| Код, конфиги, тесты | `src/`, `config/`, `tests/`, `scripts/` | да |
+| Код, конфиги, тесты, доки | `src/`, `config/`, `tests/`, `scripts/`, `docs/` | да |
 
-Все каталоги закреплены в `config/settings.toml` (секция `[paths]`) и доступны
-из кода как `settings.paths.raw`, `settings.paths.chroma` и т.д.
+Все каталоги закреплены в `config/settings.toml` (секции `[paths]`, `[assets]`)
+и доступны из кода как `settings.paths.chroma`, `settings.paths.avatars` и т.д.
 
 ## Путь документа
 
@@ -23,64 +27,89 @@
 data/raw/  ──►  ingestion (парсеры)  ──►  data/processed/documents.jsonl
                                               │
                                               ▼
-                                          chunking
+                                    chunking (chunk_size/overlap)
                                               │
                                               ▼
-                                     embeddings (локальная модель)
+                              embeddings (bge-m3 через локальный Ollama)
                                               │
                                               ▼
                                  ChromaDB — data/index/chroma/
                                               │
                                               ▼
-                                    retrieval + LLM (ответ)
+                            Retriever ──► LLM (GigaChat 4) ──► ответ
+                                              │
+                                              ▼
+                                     AgentPresence (персонаж на экране)
 ```
 
 ### 1. Ingestion — `src/rag_agent/ingestion/`
 
-- `parsers/` — по одному модулю на формат; реестр `PARSERS` в `parsers/__init__.py`
-  сопоставляет расширение и функцию.
-- Поддержаны без сторонних библиотек: `txt`, `md`, `rst`, `csv`, `json`, `jsonl`, `html`, `xml`.
-- Требуют установки (`pip install -e ".[parsers]"`): `pdf` (pypdf), `docx` (python-docx),
-  `xlsx` (openpyxl), `pptx` (python-pptx). Если библиотеки нет — бросается
-  `MissingDependencyError` с подсказкой, остальные файлы продолжают обрабатываться.
-- `loader.py` обходит `data/raw` рекурсивно, нормализует текст (`utils/text.py`),
-  считает `doc_id` (sha256 от относительного пути) и `content_sha256` (от текста),
-  складывает результат в `data/processed/documents.jsonl`.
-
-**Ограничение:** PDF/сканы без текстового слоя пока не поддерживаются — нужен OCR
-(отдельный шаг, появится позже).
+- `parsers/` — по модулю на формат, реестр `PARSERS` (расширение → парсер).
+- Без зависимостей: `txt`, `md`, `rst`, `csv`, `json`, `jsonl`, `html`, `xml`.
+- С зависимостями (`pip install -e ".[parsers]"`): `pdf`, `docx`, `xlsx`, `pptx`.
+- `loader.py` обходит `data/raw`, нормализует текст, считает `doc_id`
+  (sha256 относительного пути) и `content_sha256` (sha256 текста).
 
 ### 2. Chunking — `src/rag_agent/chunking/`
 
-Режет нормализованный текст на чанки. Параметры уже в конфиге: `[chunking]`
-(`chunk_size`, `chunk_overlap`, `separators`). Чанки существуют в памяти —
-на диск в виде отдельных файлов не пишутся, сразу идут в индекс.
+- `TextSplitter` режет по иерархии разделителей (`\n\n` → `\n` → `. ` → пробел),
+  склеивает мелкие куски, добавляет перекрытие `chunk_overlap`.
+- Каждый чанк — подстрока исходника: `text[start_char:end_char]`, смещения сохраняются.
+- `chunk_id = doc_id:index`, детерминированный — повторная индексация обновляет,
+  а не дублирует.
 
-### 3. Векторная БД — ChromaDB
+### 3. Embeddings — `src/rag_agent/embeddings/`
 
-- Хранилище: `data/index/chroma/` (`settings.paths.chroma`), persistent-режим
-  (`chromadb.PersistentClient(path=...)`).
-- Одна коллекция на корпус, имя задаётся позже (`documents` по умолчанию).
-- `chunk_id` = `f"{doc_id}:{chunk_index}"` — детерминированный, поэтому
-  повторная индексация обновляет документ, а не плодит дубликаты.
-- Каталог создаётся автоматически при первом обращении; в Git не попадает.
+- `provider = "ollama"` → `bge-m3` (1024 измерения), локальный HTTP на 127.0.0.1;
+- `provider = "sentence-transformers"` → FRIDA или любая модель из кэша HF;
+- `provider = "hash"` → детерминированный оффлайн-эмбеддер только для тестов.
 
-Почему отдельно от `data/raw`: исходники неизменяемы и их можно переиндексировать
-с нуля (`rm -rf data/index/chroma`), а индекс — производное состояние, его дешевле
-пересобрать, чем версионировать.
+### 4. Векторная БД — `src/rag_agent/vectorstore/`
 
-## Конфигурация
+- `provider = "chroma"` → `chromadb.PersistentClient(path=data/index/chroma)`,
+  коллекция `rag_documents`, метрика — косинус;
+- `provider = "memory"` → in-memory реализация для тестов и сухого прогона;
+- метаданные чанка санитизируются (Chroma принимает только скаляры).
 
-Единственный источник настроек — `config/settings.toml`. Код читает его через
-`rag_agent.config.load_settings()`; относительные пути разрешаются от корня
-репозитория (там, где `.git` и `config/`), абсолютные — остаются как есть.
+### 5. Поиск и ответ — `src/rag_agent/indexing/`, `src/rag_agent/llm/`, `src/rag_agent/rag.py`
 
-## Запуск разбора документов
+- `Retriever.search(query, top_k)` — вектор запроса → ближайшие чанки с оценками;
+- `LLMClient.chat(messages)` — локальная модель: GigaChat 4 через `llama-server`
+  (протокол OpenAI) или Ollama для лёгкого профиля. Никакой сети наружу;
+- `RagAgent.answer(question)` — связка: найти фрагменты → собрать промпт
+  (`prompts/rag.py`) → вызвать модель → вернуть `Answer(text, sources)`.
+  Если ничего не найдено, модель **не вызывается** — вместо выдумок сразу
+  «В документах этого нет».
+
+### 6. Персонаж — `src/rag_agent/agent/`, `src/rag_agent/assets/`
+
+- `LinearMotion` — движение по экрану, фаза шага, покачивание, разворот;
+- `Renderer`/`RenderFrame` — контракт отрисовки (реализация появится после видео);
+- `AgentPresence` — связка «идти + говорить», тик на кадр;
+- `AvatarStore` — своя картинка пользователя (человек, собака, что угодно).
+
+## Запуск
 
 ```powershell
-python scripts/parse_documents.py                     # data/raw -> data/processed/documents.jsonl
-python scripts/parse_documents.py --raw D:/Docs       # другой источник
-python scripts/parse_documents.py --limit 10          # только первые 10 файлов
+# 0. проверить, что готово
+python scripts/check_env.py
+
+# 1. разобрать документы
+python scripts/parse_documents.py
+
+# 2. собрать индекс (нужны chromadb и bge-m3)
+python scripts/build_index.py
+python scripts/build_index.py --rebuild     # полная пересборка
+
+# 3. спросить
+python scripts/ask.py "о чём мои документы?"
+python scripts/ask.py "..." --config config/settings.ollama.toml   # лёгкий профиль
+
+# 4. поднять GigaChat 4 (после скачивания GGUF и сборки llama.cpp)
+.\scripts\serve_llm.ps1 -Context 2048 -GpuLayers 20
+
+# 5. добавить свой аватар
+python scripts/add_avatar.py C:\Pictures\my-dog.png --kind dog
 ```
 
 ## Тесты
@@ -88,3 +117,5 @@ python scripts/parse_documents.py --limit 10          # только первы�
 ```powershell
 python -m unittest discover -s tests -t .
 ```
+
+53 теста, сети и GPU не требуют: эмбеддинги — `hash`, хранилище — `memory`.
