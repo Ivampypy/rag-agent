@@ -4,13 +4,30 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rag-agent"
-version = "0.1.0"
-description = "Локальный offline RAG-агент по документам пользователя"
+version = "0.4.0"
+description = "Локальный офлайн RAG-агент по вашим документам с персонажем на экране"
+readme = "README.md"
 requires-python = ">=3.11"
+license = { file = "LICENSE" }
+authors = [{ name = "Ivampypy" }]
+keywords = ["rag", "offline", "llm", "chromadb", "local-first", "privacy"]
+
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Topic :: Text Processing :: Indexing",
+]
+
 dependencies = []
 
 [project.optional-dependencies]
-# Тяжёлые парсеры офисных и PDF-форматов — ставятся по желанию.
+# Тяжёлые парсеры офисных и PDF-форматов.
 # Без них ядро работает с txt/md/csv/json/html.
 parsers = [
   "pypdf>=4.0",
@@ -18,7 +35,24 @@ parsers = [
   "openpyxl>=3.1",
   "python-pptx>=1.0",
 ]
+# Векторное хранилище.
+vectorstore = ["chromadb>=0.5"]
+# Локальные эмбеддинги через sentence-transformers (FRIDA и т.п.).
+embeddings = ["sentence-transformers>=3.0"]
+# Всё сразу.
+all = [
+  "pypdf>=4.0",
+  "python-docx>=1.1",
+  "openpyxl>=3.1",
+  "python-pptx>=1.0",
+  "chromadb>=0.5",
+]
 dev = ["pytest>=8.0", "ruff>=0.5"]
+
+[project.urls]
+Homepage = "https://github.com/Ivampypy/rag-agent"
+Repository = "https://github.com/Ivampypy/rag-agent"
+Issues = "https://github.com/Ivampypy/rag-agent/issues"
 
 [tool.setuptools]
 package-dir = { "" = "src" }
