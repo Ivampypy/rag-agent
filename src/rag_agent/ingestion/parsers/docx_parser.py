@@ -1,4 +1,4 @@
-﻿"""РџР°СЂСЃРµСЂ DOCX (python-docx): Р°Р±Р·Р°С†С‹ Рё С‚Р°Р±Р»РёС†С‹."""
+"""РџР°СЂСЃРµСЂ DOCX (python-docx): Р°Р±Р·Р°С†С‹ Рё С‚Р°Р±Р»РёС†С‹."""
 
 from __future__ import annotations
 
