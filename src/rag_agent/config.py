@@ -1,13 +1,13 @@
-"""Единая конфигурация проекта.
+"""Р•РґРёРЅР°СЏ РєРѕРЅС„РёРіСѓСЂР°С†РёСЏ РїСЂРѕРµРєС‚Р°.
 
-Все настройки живут в ``config/settings.toml``, а этот модуль:
+Р’СЃРµ РЅР°СЃС‚СЂРѕР№РєРё Р¶РёРІСѓС‚ РІ ``config/settings.toml``, Р° СЌС‚РѕС‚ РјРѕРґСѓР»СЊ:
 
-* находит корень проекта и сам файл конфига;
-* превращает относительные пути в абсолютные;
-* создаёт рабочие каталоги (``raw``, ``processed``, ``index``, ``chroma`` ...);
-* отдаёт остальному коду типизированный объект :class:`Settings`.
+* РЅР°С…РѕРґРёС‚ РєРѕСЂРµРЅСЊ РїСЂРѕРµРєС‚Р° Рё СЃР°Рј С„Р°Р№Р» РєРѕРЅС„РёРіР°;
+* РїСЂРµРІСЂР°С‰Р°РµС‚ РѕС‚РЅРѕСЃРёС‚РµР»СЊРЅС‹Рµ РїСѓС‚Рё РІ Р°Р±СЃРѕР»СЋС‚РЅС‹Рµ;
+* СЃРѕР·РґР°С‘С‚ СЂР°Р±РѕС‡РёРµ РєР°С‚Р°Р»РѕРіРё (``raw``, ``processed``, ``index``, ``chroma`` ...);
+* РѕС‚РґР°С‘С‚ РѕСЃС‚Р°Р»СЊРЅРѕРјСѓ РєРѕРґСѓ С‚РёРїРёР·РёСЂРѕРІР°РЅРЅС‹Р№ РѕР±СЉРµРєС‚ :class:`Settings`.
 
-Пример::
+РџСЂРёРјРµСЂ::
 
     from rag_agent.config import get_settings
 
@@ -27,7 +27,7 @@ from .utils.paths import ensure_dir, find_project_root, resolve_path
 
 DEFAULT_CONFIG_PATH = "config/settings.toml"
 
-# Значения по умолчанию: используются, если ключ отсутствует в settings.toml.
+# Р—РЅР°С‡РµРЅРёСЏ РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ: РёСЃРїРѕР»СЊР·СѓСЋС‚СЃСЏ, РµСЃР»Рё РєР»СЋС‡ РѕС‚СЃСѓС‚СЃС‚РІСѓРµС‚ РІ settings.toml.
 _DEFAULT_PATHS: dict[str, str] = {
     "raw": "data/raw",
     "processed": "data/processed",
@@ -53,7 +53,7 @@ _DEFAULT_ENCODINGS: tuple[str, ...] = ("utf-8", "utf-8-sig", "cp1251")
 
 @dataclass(frozen=True, slots=True)
 class Paths:
-    """Закреплённые каталоги проекта. Все пути — абсолютные."""
+    """Р—Р°РєСЂРµРїР»С‘РЅРЅС‹Рµ РєР°С‚Р°Р»РѕРіРё РїСЂРѕРµРєС‚Р°. Р’СЃРµ РїСѓС‚Рё вЂ” Р°Р±СЃРѕР»СЋС‚РЅС‹Рµ."""
 
     root: Path
     config_file: Path
@@ -73,7 +73,7 @@ class Paths:
     parsed_output: Path
 
     def anchors(self) -> dict[str, Path]:
-        """Словарь «имя каталога -> путь» — удобно для логов и отладки."""
+        """РЎР»РѕРІР°СЂСЊ В«РёРјСЏ РєР°С‚Р°Р»РѕРіР° -> РїСѓС‚СЊВ» вЂ” СѓРґРѕР±РЅРѕ РґР»СЏ Р»РѕРіРѕРІ Рё РѕС‚Р»Р°РґРєРё."""
         return {
             "root": self.root,
             "raw": self.raw,
@@ -92,7 +92,7 @@ class Paths:
         }
 
     def ensure_dirs(self) -> None:
-        """Создать все рабочие каталоги (включая родительские)."""
+        """РЎРѕР·РґР°С‚СЊ РІСЃРµ СЂР°Р±РѕС‡РёРµ РєР°С‚Р°Р»РѕРіРё (РІРєР»СЋС‡Р°СЏ СЂРѕРґРёС‚РµР»СЊСЃРєРёРµ)."""
         for path in (
             self.raw,
             self.processed,
@@ -110,7 +110,7 @@ class Paths:
 
 @dataclass(frozen=True, slots=True)
 class IngestionSettings:
-    """Параметры разбора пользовательских документов."""
+    """РџР°СЂР°РјРµС‚СЂС‹ СЂР°Р·Р±РѕСЂР° РїРѕР»СЊР·РѕРІР°С‚РµР»СЊСЃРєРёС… РґРѕРєСѓРјРµРЅС‚РѕРІ."""
 
     extensions: tuple[str, ...] = _DEFAULT_EXTENSIONS
     max_file_size_mb: int = 128
@@ -128,7 +128,7 @@ class IngestionSettings:
 
 @dataclass(frozen=True, slots=True)
 class ChunkingSettings:
-    """Параметры нарезки на чанки."""
+    """РџР°СЂР°РјРµС‚СЂС‹ РЅР°СЂРµР·РєРё РЅР° С‡Р°РЅРєРё."""
 
     chunk_size: int = 800
     chunk_overlap: int = 150
@@ -136,14 +136,14 @@ class ChunkingSettings:
 
     def __post_init__(self) -> None:
         if self.chunk_size <= 0:
-            raise ValueError("chunk_size должен быть больше нуля")
+            raise ValueError("chunk_size РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ Р±РѕР»СЊС€Рµ РЅСѓР»СЏ")
         if not 0 <= self.chunk_overlap < self.chunk_size:
-            raise ValueError("chunk_overlap должен быть в диапазоне [0, chunk_size)")
+            raise ValueError("chunk_overlap РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ РІ РґРёР°РїР°Р·РѕРЅРµ [0, chunk_size)")
 
 
 @dataclass(frozen=True, slots=True)
 class EmbeddingsSettings:
-    """Параметры модели эмбеддингов."""
+    """РџР°СЂР°РјРµС‚СЂС‹ РјРѕРґРµР»Рё СЌРјР±РµРґРґРёРЅРіРѕРІ."""
 
     provider: str = "ollama"
     model: str = "bge-m3"
@@ -153,12 +153,12 @@ class EmbeddingsSettings:
 
     def __post_init__(self) -> None:
         if self.dimension <= 0:
-            raise ValueError("dimension должен быть больше нуля")
+            raise ValueError("dimension РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ Р±РѕР»СЊС€Рµ РЅСѓР»СЏ")
 
 
 @dataclass(frozen=True, slots=True)
 class VectorStoreSettings:
-    """Параметры векторного хранилища."""
+    """РџР°СЂР°РјРµС‚СЂС‹ РІРµРєС‚РѕСЂРЅРѕРіРѕ С…СЂР°РЅРёР»РёС‰Р°."""
 
     provider: str = "chroma"
     collection: str = "rag_documents"
@@ -167,28 +167,28 @@ class VectorStoreSettings:
 
 @dataclass(frozen=True, slots=True)
 class LLMSettings:
-    """Параметры локальной языковой модели.
+    """РџР°СЂР°РјРµС‚СЂС‹ Р»РѕРєР°Р»СЊРЅРѕР№ СЏР·С‹РєРѕРІРѕР№ РјРѕРґРµР»Рё.
 
-    По умолчанию — модель с разрешительной лицензией (Apache 2.0), чтобы
-    проект можно было использовать и распространять коммерчески.
-    GigaChat 4 подключается отдельными профилями в ``config/``.
+    РџРѕ СѓРјРѕР»С‡Р°РЅРёСЋ вЂ” РјРѕРґРµР»СЊ СЃ СЂР°Р·СЂРµС€РёС‚РµР»СЊРЅРѕР№ Р»РёС†РµРЅР·РёРµР№ (Apache 2.0), С‡С‚РѕР±С‹
+    РїСЂРѕРµРєС‚ РјРѕР¶РЅРѕ Р±С‹Р»Рѕ РёСЃРїРѕР»СЊР·РѕРІР°С‚СЊ Рё СЂР°СЃРїСЂРѕСЃС‚СЂР°РЅСЏС‚СЊ РєРѕРјРјРµСЂС‡РµСЃРєРё.
+    GigaChat 4 РїРѕРґРєР»СЋС‡Р°РµС‚СЃСЏ РѕС‚РґРµР»СЊРЅС‹РјРё РїСЂРѕС„РёР»СЏРјРё РІ ``config/``.
     """
 
     provider: str = "ollama"
-    model: str = "qwen2.5:7b"
+    model: str = "qwen2.5"
     base_url: str = "http://127.0.0.1:11434"
     api_key: str = "local"
     temperature: float = 0.2
     num_ctx: int = 8192
     max_tokens: int = 1024
     timeout_seconds: int = 180
-    # GigaChat 4: False — instant, True — reasoning. None — не передавать.
+    # GigaChat 4: False вЂ” instant, True вЂ” reasoning. None вЂ” РЅРµ РїРµСЂРµРґР°РІР°С‚СЊ.
     reasoning: bool | None = False
 
 
 @dataclass(frozen=True, slots=True)
 class AgentSettings:
-    """Поведение персонажа: движение, анимации, аватар по умолчанию."""
+    """РџРѕРІРµРґРµРЅРёРµ РїРµСЂСЃРѕРЅР°Р¶Р°: РґРІРёР¶РµРЅРёРµ, Р°РЅРёРјР°С†РёРё, Р°РІР°С‚Р°СЂ РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ."""
 
     display_name: str = "Raggy"
     motion_fps: int = 30
@@ -199,7 +199,7 @@ class AgentSettings:
 
 @dataclass(frozen=True, slots=True)
 class AssetsSettings:
-    """Пользовательские изображения (человек, собака, любой персонаж)."""
+    """РџРѕР»СЊР·РѕРІР°С‚РµР»СЊСЃРєРёРµ РёР·РѕР±СЂР°Р¶РµРЅРёСЏ (С‡РµР»РѕРІРµРє, СЃРѕР±Р°РєР°, Р»СЋР±РѕР№ РїРµСЂСЃРѕРЅР°Р¶)."""
 
     max_avatar_mb: int = 20
     formats: tuple[str, ...] = (".png", ".jpg", ".jpeg", ".webp")
@@ -211,11 +211,11 @@ class AssetsSettings:
 
 @dataclass(frozen=True, slots=True)
 class PhotoSettings:
-    """Пользовательские фотографии, которые потом «оживляются»."""
+    """РџРѕР»СЊР·РѕРІР°С‚РµР»СЊСЃРєРёРµ С„РѕС‚РѕРіСЂР°С„РёРё, РєРѕС‚РѕСЂС‹Рµ РїРѕС‚РѕРј В«РѕР¶РёРІР»СЏСЋС‚СЃСЏВ»."""
 
     max_photo_mb: int = 25
     formats: tuple[str, ...] = (".png", ".jpg", ".jpeg", ".webp")
-    # Максимальная сторона производных превью (кроп, квадрат, фон)
+    # РњР°РєСЃРёРјР°Р»СЊРЅР°СЏ СЃС‚РѕСЂРѕРЅР° РїСЂРѕРёР·РІРѕРґРЅС‹С… РїСЂРµРІСЊСЋ (РєСЂРѕРї, РєРІР°РґСЂР°С‚, С„РѕРЅ)
     preview_max_side: int = 1024
 
     @property
@@ -225,7 +225,7 @@ class PhotoSettings:
 
 @dataclass(frozen=True, slots=True)
 class MotionSettings:
-    """Наборы анимации движения персонажа."""
+    """РќР°Р±РѕСЂС‹ Р°РЅРёРјР°С†РёРё РґРІРёР¶РµРЅРёСЏ РїРµСЂСЃРѕРЅР°Р¶Р°."""
 
     max_motion_mb: int = 500
     video_formats: tuple[str, ...] = (".mp4", ".webm", ".mov", ".gif", ".avi", ".mkv")
@@ -239,7 +239,7 @@ class MotionSettings:
 
 @dataclass(frozen=True, slots=True)
 class Settings:
-    """Полный набор настроек приложения."""
+    """РџРѕР»РЅС‹Р№ РЅР°Р±РѕСЂ РЅР°СЃС‚СЂРѕРµРє РїСЂРёР»РѕР¶РµРЅРёСЏ."""
 
     paths: Paths
     ingestion: IngestionSettings = field(default_factory=IngestionSettings)
@@ -255,7 +255,7 @@ class Settings:
     raw: Mapping[str, Any] = field(default_factory=dict)
 
     def ensure_dirs(self) -> "Settings":
-        """Создать каталоги и вернуть себя — удобно в цепочках вызовов."""
+        """РЎРѕР·РґР°С‚СЊ РєР°С‚Р°Р»РѕРіРё Рё РІРµСЂРЅСѓС‚СЊ СЃРµР±СЏ вЂ” СѓРґРѕР±РЅРѕ РІ С†РµРїРѕС‡РєР°С… РІС‹Р·РѕРІРѕРІ."""
         self.paths.ensure_dirs()
         return self
 
@@ -273,10 +273,10 @@ def load_settings(
     *,
     root: Path | str | None = None,
 ) -> Settings:
-    """Загрузить настройки из TOML.
+    """Р—Р°РіСЂСѓР·РёС‚СЊ РЅР°СЃС‚СЂРѕР№РєРё РёР· TOML.
 
-    :param config_path: путь к settings.toml (по умолчанию ``config/settings.toml``).
-    :param root: корень проекта; если не задан — ищется автоматически.
+    :param config_path: РїСѓС‚СЊ Рє settings.toml (РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ ``config/settings.toml``).
+    :param root: РєРѕСЂРµРЅСЊ РїСЂРѕРµРєС‚Р°; РµСЃР»Рё РЅРµ Р·Р°РґР°РЅ вЂ” РёС‰РµС‚СЃСЏ Р°РІС‚РѕРјР°С‚РёС‡РµСЃРєРё.
     """
     project_root = Path(root).resolve() if root is not None else find_project_root()
     config_file = resolve_path(
@@ -356,7 +356,7 @@ def load_settings(
 
     llm = LLMSettings(
         provider=str(llm_section.get("provider", "ollama")).lower(),
-        model=str(llm_section.get("model", "qwen2.5:7b")),
+        model=str(llm_section.get("model", "qwen2.5")),
         base_url=str(llm_section.get("base_url", "http://127.0.0.1:11434")),
         api_key=str(llm_section.get("api_key", "local")),
         temperature=float(llm_section.get("temperature", 0.2)),
@@ -413,7 +413,7 @@ def load_settings(
 
 
 def get_settings() -> Settings:
-    """Настройки проекта (кэшируются на процесс)."""
+    """РќР°СЃС‚СЂРѕР№РєРё РїСЂРѕРµРєС‚Р° (РєСЌС€РёСЂСѓСЋС‚СЃСЏ РЅР° РїСЂРѕС†РµСЃСЃ)."""
     global _SETTINGS_CACHE
     if _SETTINGS_CACHE is None:
         _SETTINGS_CACHE = load_settings().ensure_dirs()
@@ -421,7 +421,7 @@ def get_settings() -> Settings:
 
 
 def reset_settings_cache() -> None:
-    """Сбросить кэш (полезно в тестах и при перечитывании конфига)."""
+    """РЎР±СЂРѕСЃРёС‚СЊ РєСЌС€ (РїРѕР»РµР·РЅРѕ РІ С‚РµСЃС‚Р°С… Рё РїСЂРё РїРµСЂРµС‡РёС‚С‹РІР°РЅРёРё РєРѕРЅС„РёРіР°)."""
     global _SETTINGS_CACHE
     _SETTINGS_CACHE = None
 
