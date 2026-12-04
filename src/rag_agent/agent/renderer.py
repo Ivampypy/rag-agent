@@ -24,6 +24,8 @@ class RenderFrame:
     bubble: str | None = None
     # Кадры анимации, если движок их уже сгенерировал (пусто — рисуем image).
     frames: tuple[Path, ...] = ()
+    # Какой именно кадр рисовать в этом тике.
+    frame_index: int = 0
     # Дополнительные параметры сцены (масштаб, прозрачность, слой).
     extras: dict[str, float] = field(default_factory=dict)
 
