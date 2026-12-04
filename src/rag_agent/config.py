@@ -38,6 +38,7 @@ _DEFAULT_PATHS: dict[str, str] = {
     "docs": "docs",
     "scripts": "scripts",
     "tests": "tests",
+    "assets": "data/assets",
 }
 _DEFAULT_EXTENSIONS: tuple[str, ...] = (
     ".txt", ".md", ".markdown", ".rst",
@@ -63,6 +64,8 @@ class Paths:
     docs: Path
     scripts: Path
     tests: Path
+    assets: Path
+    avatars: Path
     parsed_output: Path
 
     def anchors(self) -> dict[str, Path]:
@@ -78,11 +81,22 @@ class Paths:
             "docs": self.docs,
             "scripts": self.scripts,
             "tests": self.tests,
+            "assets": self.assets,
+            "avatars": self.avatars,
         }
 
     def ensure_dirs(self) -> None:
         """Создать все рабочие каталоги (включая родительские)."""
-        for path in (self.raw, self.processed, self.index, self.chroma, self.models, self.logs):
+        for path in (
+            self.raw,
+            self.processed,
+            self.index,
+            self.chroma,
+            self.models,
+            self.logs,
+            self.assets,
+            self.avatars,
+        ):
             ensure_dir(path)
 
 
@@ -106,7 +120,7 @@ class IngestionSettings:
 
 @dataclass(frozen=True, slots=True)
 class ChunkingSettings:
-    """Параметры нарезки на чанки (используются следующим этапом пайплайна)."""
+    """Параметры нарезки на чанки."""
 
     chunk_size: int = 800
     chunk_overlap: int = 150
@@ -120,12 +134,85 @@ class ChunkingSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class EmbeddingsSettings:
+    """Параметры модели эмбеддингов."""
+
+    provider: str = "ollama"
+    model: str = "bge-m3"
+    dimension: int = 1024
+    base_url: str = "http://127.0.0.1:11434"
+    batch_size: int = 32
+
+    def __post_init__(self) -> None:
+        if self.dimension <= 0:
+            raise ValueError("dimension должен быть больше нуля")
+
+
+@dataclass(frozen=True, slots=True)
+class VectorStoreSettings:
+    """Параметры векторного хранилища."""
+
+    provider: str = "chroma"
+    collection: str = "rag_documents"
+    distance: str = "cosine"
+
+
+@dataclass(frozen=True, slots=True)
+class LLMSettings:
+    """Параметры локальной языковой модели.
+
+    По умолчанию — модель с разрешительной лицензией (Apache 2.0), чтобы
+    проект можно было использовать и распространять коммерчески.
+    GigaChat 4 подключается отдельными профилями в ``config/``.
+    """
+
+    provider: str = "ollama"
+    model: str = "qwen2.5:7b"
+    base_url: str = "http://127.0.0.1:11434"
+    api_key: str = "local"
+    temperature: float = 0.2
+    num_ctx: int = 8192
+    max_tokens: int = 1024
+    timeout_seconds: int = 180
+    # GigaChat 4: False — instant, True — reasoning. None — не передавать.
+    reasoning: bool | None = False
+
+
+@dataclass(frozen=True, slots=True)
+class AgentSettings:
+    """Поведение персонажа: движение, анимации, аватар по умолчанию."""
+
+    display_name: str = "Raggy"
+    motion_fps: int = 30
+    walk_speed_px_per_second: float = 120.0
+    idle_animation: str = "breathe"
+    default_avatar: str = "default"
+
+
+@dataclass(frozen=True, slots=True)
+class AssetsSettings:
+    """Пользовательские изображения (человек, собака, любой персонаж)."""
+
+    max_avatar_mb: int = 20
+    formats: tuple[str, ...] = (".png", ".jpg", ".jpeg", ".webp")
+
+    @property
+    def max_avatar_bytes(self) -> int:
+        return self.max_avatar_mb * 1024 * 1024
+
+
+@dataclass(frozen=True, slots=True)
 class Settings:
     """Полный набор настроек приложения."""
 
     paths: Paths
     ingestion: IngestionSettings = field(default_factory=IngestionSettings)
     chunking: ChunkingSettings = field(default_factory=ChunkingSettings)
+    embeddings: EmbeddingsSettings = field(default_factory=EmbeddingsSettings)
+    vectorstore: VectorStoreSettings = field(default_factory=VectorStoreSettings)
+    llm: LLMSettings = field(default_factory=LLMSettings)
+    agent: AgentSettings = field(default_factory=AgentSettings)
+    assets: AssetsSettings = field(default_factory=AssetsSettings)
     logging_level: str = "INFO"
     raw: Mapping[str, Any] = field(default_factory=dict)
 
@@ -165,6 +252,11 @@ def load_settings(
     paths_section = payload.get("paths", {}) or {}
     ingestion_section = payload.get("ingestion", {}) or {}
     chunking_section = payload.get("chunking", {}) or {}
+    embeddings_section = payload.get("embeddings", {}) or {}
+    vectorstore_section = payload.get("vectorstore", {}) or {}
+    llm_section = payload.get("llm", {}) or {}
+    agent_section = payload.get("agent", {}) or {}
+    assets_section = payload.get("assets", {}) or {}
     logging_section = payload.get("logging", {}) or {}
 
     resolved = {
@@ -175,7 +267,7 @@ def load_settings(
         project_root,
         ingestion_section.get("output", "data/processed/documents.jsonl"),
     )
-
+    assets_dir = resolve_path(project_root, assets_section.get("avatars", "data/assets/avatars"))
     paths = Paths(
         root=project_root,
         config_file=config_file,
@@ -188,6 +280,8 @@ def load_settings(
         docs=resolved["docs"],
         scripts=resolved["scripts"],
         tests=resolved["tests"],
+        assets=resolved["assets"],
+        avatars=assets_dir,
         parsed_output=parsed_output,
     )
 
@@ -204,10 +298,54 @@ def load_settings(
         separators=_as_tuple(chunking_section.get("separators"), ("\n\n", "\n", ". ", " ")),
     )
 
+    embeddings = EmbeddingsSettings(
+        provider=str(embeddings_section.get("provider", "ollama")).lower(),
+        model=str(embeddings_section.get("model", "bge-m3")),
+        dimension=int(embeddings_section.get("dimension", 1024)),
+        base_url=str(embeddings_section.get("base_url", "http://127.0.0.1:11434")),
+        batch_size=int(embeddings_section.get("batch_size", 32)),
+    )
+
+    vectorstore = VectorStoreSettings(
+        provider=str(vectorstore_section.get("provider", "chroma")).lower(),
+        collection=str(vectorstore_section.get("collection", "rag_documents")),
+        distance=str(vectorstore_section.get("distance", "cosine")).lower(),
+    )
+
+    llm = LLMSettings(
+        provider=str(llm_section.get("provider", "ollama")).lower(),
+        model=str(llm_section.get("model", "qwen2.5:7b")),
+        base_url=str(llm_section.get("base_url", "http://127.0.0.1:11434")),
+        api_key=str(llm_section.get("api_key", "local")),
+        temperature=float(llm_section.get("temperature", 0.2)),
+        num_ctx=int(llm_section.get("num_ctx", 8192)),
+        max_tokens=int(llm_section.get("max_tokens", 1024)),
+        timeout_seconds=int(llm_section.get("timeout_seconds", 180)),
+        reasoning=llm_section.get("reasoning", False),
+    )
+
+    agent = AgentSettings(
+        display_name=str(agent_section.get("display_name", "Raggy")),
+        motion_fps=int(agent_section.get("motion_fps", 30)),
+        walk_speed_px_per_second=float(agent_section.get("walk_speed_px_per_second", 120.0)),
+        idle_animation=str(agent_section.get("idle_animation", "breathe")),
+        default_avatar=str(agent_section.get("default_avatar", "default")),
+    )
+
+    assets = AssetsSettings(
+        max_avatar_mb=int(assets_section.get("max_avatar_mb", 20)),
+        formats=_as_tuple(assets_section.get("formats"), (".png", ".jpg", ".jpeg", ".webp")),
+    )
+
     return Settings(
         paths=paths,
         ingestion=ingestion,
         chunking=chunking,
+        embeddings=embeddings,
+        vectorstore=vectorstore,
+        llm=llm,
+        agent=agent,
+        assets=assets,
         logging_level=str(logging_section.get("level", "INFO")).upper(),
         raw=payload,
     )
@@ -215,10 +353,6 @@ def load_settings(
 
 def get_settings() -> Settings:
     """Настройки проекта (кэшируются на процесс)."""
-    return _cached_settings()
-
-
-def _cached_settings() -> Settings:
     global _SETTINGS_CACHE
     if _SETTINGS_CACHE is None:
         _SETTINGS_CACHE = load_settings().ensure_dirs()
