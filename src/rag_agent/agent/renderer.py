@@ -22,6 +22,8 @@ class RenderFrame:
     pose: Pose
     image: Path | None = None
     bubble: str | None = None
+    # Кадры анимации, если движок их уже сгенерировал (пусто — рисуем image).
+    frames: tuple[Path, ...] = ()
     # Дополнительные параметры сцены (масштаб, прозрачность, слой).
     extras: dict[str, float] = field(default_factory=dict)
 
