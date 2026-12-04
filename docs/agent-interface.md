@@ -88,26 +88,124 @@ frame = presence.tick(1 / 30)   # dt в секундах
 
 ## Своя картинка: человек, собака, кто угодно
 
-Пользователь кладёт PNG/JPG/WEBP, а не спрайт-лист:
+Есть два разных хранилища — не путать:
+
+| Хранилище | Что это | Где |
+|---|---|---|
+| **аватар** | готовая картинка персонажа, показывается как есть | `data/assets/avatars/<id>/` |
+| **фотография** | снимок пользователя, из которого делается анимация | `data/assets/photos/<id>/` |
+| **набор движения** | видео или кадры движения (walk, idle, ...) | `data/assets/motion/<id>/` |
+
+### Фотография пользователя (для «оживления»)
 
 ```powershell
-python scripts/add_avatar.py C:\Pictures\my-dog.png --kind dog
-python scripts/add_avatar.py photo.jpg --name me --kind person
-python scripts/add_avatar.py --list
+python scripts/add_photo.py C:\Pictures\me.jpg --kind person
+python scripts/add_photo.py dog.png --kind dog --name rex
+python scripts/add_photo.py --list
+python scripts/add_photo.py --show rex
+python scripts/add_photo.py --remove rex
 ```
 
-Что происходит:
+Раскладка на диске:
 
-- файл проверяется (расширение, магические байты, размер), копируется в
-  `data/assets/avatars/<имя>/source.<ext>`, рядом пишется `meta.json`
-  (тип, хэш, размер, дата);
-- агент берёт картинку по имени: `presence.set_avatar("my-dog")`;
-- покачивание и отзеркаливание применяются к цельной картинке, так что
-  «ходит» любой статичный персонаж.
+```
+data/assets/photos/<photo_id>/
+├── original.png     # нетронутый исходник, не перезаписывается
+├── photo.json       # метаданные + блок animation
+├── previews/        # будущие производные: кроп, квадрат, прозрачный фон
+├── frames/          # кадры анимации (пусто, пока нет движка)
+└── cache/           # кэш рендера, можно удалять
+```
 
-Ограничение сегодняшнего шага: нет удаления фона и нарезки на кадры — для этого
-нужен Pillow/rembg (`pip install pillow`). Это отдельный шаг, картинки он не ломает:
-`source.*` остаётся исходником.
+`photo.json`:
+
+```json
+{
+  "schema_version": 1,
+  "photo_id": "me",
+  "kind": "person",
+  "format": "jpeg",
+  "width": 1920,
+  "height": 1080,
+  "size_bytes": 843213,
+  "sha256": "…",
+  "animation": { "status": "pending", "engine": null, "frame_count": 0, "fps": null, "updated_at": null }
+}
+```
+
+Каталоги `previews/`, `frames/`, `cache/` создаются сразу при импорте:
+движку анимации не придётся проверять их существование.
+
+### Анимация движения (наборы)
+
+Куда класть исходники:
+
+```
+data/assets/motion/_inbox/      <- видеофайлы (.mp4/.webm/.mov/.gif/.avi/.mkv)
+                                <- и/или папки с кадрами (.png/.webp/.jpg)
+```
+
+Забрать всё из inbox:
+
+```powershell
+python scripts/add_motion.py --where           # показать папку
+python scripts/add_motion.py --import-inbox    # перенести всё в наборы
+python scripts/add_motion.py --list
+```
+
+Один источник можно импортировать напрямую, из любого места на диске:
+
+```powershell
+python scripts/add_motion.py C:\Users\user\Videos\walk.mp4 --name walk --states walk
+python scripts/add_motion.py .\inbox\idle_frames --name idle --fps 12 --states idle
+python scripts/add_motion.py --remove walk
+```
+
+Раскладка набора:
+
+```
+data/assets/motion/<clip_id>/
+├── source.mp4      # если загружали видео
+├── frames/         # если загружали папку кадров (frame_0000.png, ...)
+└── motion.json     # fps, frame_count, width, height, loop, states, sha256
+```
+
+`states` — к какому состоянию персонажа относится набор: `idle`, `walk`,
+`talk`, `think`, `sleep`. Один набор может закрывать несколько состояний.
+
+Проверки при импорте: контейнер по первым байтам (`ftyp` у MP4/MOV,
+`1A45DFA3` у WebM, `GIF8` у GIF), лимит 500 МБ, у папки кадров — одинаковая
+ширина и высота у всех кадров, порядок — по имени файла.
+
+### Контракт для движка анимации фотографии
+
+Движок (появится по видео) делает три вещи:
+
+1. читает `original.*` — единственный источник правды;
+2. пишет кадры в `frames/` (PNG/WebP, порядок — по имени файла);
+3. вызывает `PhotoStore.set_animation(id, status="ready", engine="...", frame_count=N, fps=24)`,
+   чтобы состояние попало в `photo.json`.
+
+Дальше персонаж подхватывает кадры:
+
+```python
+presence = AgentPresence(settings)
+presence.set_photo("me")          # персонаж = фотография пользователя
+presence.tick(1 / 30)             # кадр: image=original, frames=()
+# ... движок сгенерировал кадры ...
+presence.reload_frames()          # кадры подхвачены
+frame = presence.tick(1 / 30)     # frame.frames = (frame_000.png, ...)
+```
+
+`RenderFrame.frames` — кортеж путей. Пусто → отрисовщик берёт `image`.
+Заполнено → рисуется кадр по `pose.phase`/`pose.frame`, `image` остаётся
+запасным вариантом.
+
+### Определение размеров без Pillow
+
+`assets/imageinfo.py` читает заголовки PNG (IHDR), JPEG (SOF-маркеры) и
+WebP (VP8/VP8L/VP8X) вручную. Это даёт размеры кадра и защиту от
+переименованных файлов: «.png», внутри которого JPEG, не пройдёт.
 
 ## Что уже реализовано и покрыто тестами
 
