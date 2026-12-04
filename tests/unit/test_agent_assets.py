@@ -122,6 +122,63 @@ class PresenceTests(unittest.TestCase):
         self.assertTrue(str(frame.image).endswith(".png"))
 
 
+class PhotoPresenceTests(unittest.TestCase):
+    """Связка фотографии пользователя с персонажем."""
+
+    def setUp(self):
+        self.tmp = make_temp_dir()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        base = load_settings()
+        self.settings = replace(
+            base,
+            paths=replace(
+                base.paths,
+                photos=self.tmp / "photos",
+                avatars=self.tmp / "avatars",
+            ),
+            agent=AgentSettings(walk_speed_px_per_second=100.0, default_avatar="default"),
+        ).ensure_dirs()
+
+    def add_photo(self):
+        from rag_agent.assets import PhotoStore
+
+        source = self.tmp / "me.png"
+        source.write_bytes(PNG_BYTES)
+        store = PhotoStore(self.settings.paths.photos)
+        return store.import_photo(source, name="me", kind="person")
+
+    def test_set_photo_uses_original(self):
+        photo = self.add_photo()
+        presence = AgentPresence(self.settings, renderer=HeadlessRenderer())
+        presence.set_photo("me")
+
+        frame = presence.tick(0.1)
+        self.assertEqual(frame.avatar, "me")
+        self.assertEqual(frame.image, photo.original)
+        self.assertEqual(frame.frames, ())
+        self.assertEqual(presence.photo_frames(), ())
+
+    def test_frames_appear_after_reload(self):
+        photo = self.add_photo()
+        frames_dir = photo.frames_dir
+        for index in range(2):
+            (frames_dir / f"frame_{index:03d}.png").write_bytes(PNG_BYTES)
+
+        presence = AgentPresence(self.settings, renderer=HeadlessRenderer())
+        presence.set_photo("me")
+        loaded = presence.reload_frames()
+
+        self.assertEqual(len(loaded), 2)
+        frame = presence.tick(0.1)
+        self.assertEqual(len(frame.frames), 2)
+        self.assertTrue(all(str(path).endswith(".png") for path in frame.frames))
+
+    def test_unknown_photo_raises(self):
+        presence = AgentPresence(self.settings, renderer=HeadlessRenderer())
+        with self.assertRaises(ValueError):
+            presence.set_photo("nope")
+
+
 class AvatarStoreTests(unittest.TestCase):
     def setUp(self):
         self.tmp = make_temp_dir()
