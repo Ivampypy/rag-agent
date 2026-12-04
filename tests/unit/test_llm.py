@@ -49,7 +49,8 @@ class FactoryTests(unittest.TestCase):
         """Дефолт должен быть с разрешительной лицензией: Apache 2.0 у Qwen2.5."""
         llm = load_settings().llm
         self.assertEqual(llm.provider, "ollama")
-        self.assertEqual(llm.model, "qwen2.5:7b")
+        # Имя тега — как в `ollama list`: qwen2.5 (без суффикса размера)
+        self.assertTrue(llm.model.startswith("qwen2.5"), f"модель: {llm.model}")
         self.assertIn(":11434", llm.base_url)
 
     def test_gigachat4_profiles_load(self):
