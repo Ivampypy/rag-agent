@@ -69,6 +69,21 @@ python scripts/add_avatar.py photo.jpg --name me --kind person
 python scripts/add_avatar.py --list
 ```
 
+### Своя фотография для анимации
+
+Снимок пользователя (человек, собака, кто угодно) хранится отдельно от аватара —
+из него будет строиться анимация:
+
+```bash
+python scripts/add_photo.py ~/Pictures/me.jpg --kind person
+python scripts/add_photo.py --list
+```
+
+Раскладка: `data/assets/photos/<id>/original.*` + `photo.json` +
+`previews/` + `frames/` + `cache/`. Каталоги под кадры создаются сразу,
+движку анимации останется только заполнить их. Подробности —
+[docs/agent-interface.md](docs/agent-interface.md).
+
 ### GigaChat 4 вместо модели по умолчанию
 
 ```bash
@@ -89,6 +104,7 @@ python scripts/ask.py "вопрос" --config config/settings.gigachat4-708b.tom
 | `python scripts/build_index.py` | сборка индекса (`--rebuild`, `--limit`, `--batch-size`) |
 | `python scripts/ask.py "..."` | вопрос по документам (`--top-k`, `--sources`, `--config`) |
 | `python scripts/add_avatar.py` | добавить/показать аватары |
+| `python scripts/add_photo.py` | добавить фотографию для анимации (`--kind`, `--list`, `--show`) |
 | `python scripts/serve_llm.ps1` | поднять llama-server для GigaChat 4 |
 | `python -m unittest discover -s tests -t .` | тесты (71 шт., без сети и GPU) |
 
