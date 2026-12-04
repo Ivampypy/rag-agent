@@ -12,6 +12,7 @@ from pathlib import Path
 from ..config import AgentSettings, Settings
 from ..utils.paths import ensure_dir
 from .motion import LinearMotion, MotionController
+from .motion_library import MotionLibrary, frame_at
 from .renderer import HeadlessRenderer, RenderFrame, Renderer
 from .state import AgentState, Point, Pose
 
@@ -35,6 +36,10 @@ class AgentPresence:
         self._avatar: str = settings.agent.default_avatar
         self._photo_id: str | None = None
         self._frames: tuple[Path, ...] = ()
+        self._library: MotionLibrary | None = None
+        self._one_shot: AgentState | None = None
+        self._one_shot_elapsed = 0.0
+        self._one_shot_then = AgentState.IDLE
         self._image = self._resolve_avatar_image(self._avatar)
 
     # ------------------------------------------------------------------ API
@@ -94,13 +99,70 @@ class AgentPresence:
             formats=self.settings.photos.formats,
         )
 
+    def load_motions(self) -> MotionLibrary:
+        """Подхватить наборы движения из data/assets/motion."""
+        from ..assets.motion import MotionStore
+
+        store = MotionStore(
+            self.settings.paths.motion,
+            max_bytes=self.settings.motion.max_motion_bytes,
+            video_formats=self.settings.motion.video_formats,
+            frame_formats=self.settings.motion.frame_formats,
+        )
+        self._library = MotionLibrary.load(store)
+        return self._library
+
+    @property
+    def motions(self) -> MotionLibrary | None:
+        return self._library
+
+    def _frames_for(self, pose: Pose) -> tuple[tuple[Path, ...], int]:
+        """Кадры для текущего состояния: сначала движения, потом фотография."""
+        if self._library is not None:
+            clip_frames = self._library.frames_for(pose.state)
+            if clip_frames:
+                if self._one_shot is not None:
+                    fps = self._library.fps_for(pose.state) or 24.0
+                    index = min(int(self._one_shot_elapsed * fps), len(clip_frames) - 1)
+                    return clip_frames, index
+                path, index = frame_at(clip_frames, pose.phase)
+                return clip_frames, index
+        if self._frames:
+            path, index = frame_at(self._frames, pose.phase)
+            return self._frames, index
+        return (), 0
+
+    # ----------------------------------------------------- одноразовые анимации
+    def play_once(self, state: AgentState, *, then: AgentState = AgentState.IDLE) -> None:
+        """Проиграть анимацию один раз (пробуждение, поднятая лапа)."""
+        self._one_shot = state
+        self._one_shot_then = then
+        self._one_shot_elapsed = 0.0
+        self.motion.set_state(state)
+
+    @property
+    def one_shot(self) -> AgentState | None:
+        return self._one_shot
+
+    def _one_shot_duration(self) -> float:
+        if self._one_shot is None or self._library is None:
+            return 1.0
+        clip = self._library.clip_for(self._one_shot)
+        if clip is None:
+            return 1.0
+        fps = clip.fps or 24.0
+        return max(0.1, clip.frame_count / fps)
+
     def move_to(self, x: float, y: float) -> None:
         self.motion.move_to(x, y)
 
     def say(self, text: str, *, seconds: float = 5.0) -> None:
+        """Показать реплику. Не прерывает одноразовые анимации и сон."""
         self._bubble = text
         self._bubble_until = self._clock + seconds
-        self.motion.set_state(AgentState.TALK)
+        state = self.motion.pose.state
+        if self._one_shot is None and state not in {AgentState.SLEEP, AgentState.WALK}:
+            self.motion.set_state(AgentState.TALK)
 
     def sleep(self) -> None:
         self._bubble = None
@@ -111,6 +173,14 @@ class AgentPresence:
 
     def tick(self, dt_seconds: float) -> RenderFrame:
         self._clock += dt_seconds
+
+        # Одноразовая анимация: докручиваем фазу и возвращаем в покой.
+        if self._one_shot is not None:
+            self._one_shot_elapsed += dt_seconds
+            if self._one_shot_elapsed >= self._one_shot_duration():
+                self._one_shot = None
+                self.motion.set_state(self._one_shot_then)
+
         pose = self.motion.update(dt_seconds)
 
         if self._bubble and self._clock >= self._bubble_until:
@@ -119,12 +189,15 @@ class AgentPresence:
                 self.motion.set_state(AgentState.IDLE)
                 pose = self.motion.update(0.0)
 
+        frames, frame_index = self._frames_for(pose)
+
         frame = RenderFrame(
             avatar=self._avatar,
             pose=pose,
             image=self._image,
             bubble=self._bubble,
-            frames=self._frames,
+            frames=frames,
+            frame_index=frame_index,
         )
         self.renderer.draw(frame)
         return frame
