@@ -31,7 +31,7 @@ _SCHEMA_VERSION = 1
 DIR_FRAMES = "frames"
 INBOX = "_inbox"
 
-KNOWN_STATES = ("idle", "walk", "talk", "think", "sleep")
+KNOWN_STATES = ("idle", "walk", "talk", "think", "sleep", "wake", "paw")
 FRAME_SUFFIXES = (".png", ".webp", ".jpg", ".jpeg")
 VIDEO_SUFFIXES = (".mp4", ".webm", ".mov", ".gif", ".avi", ".mkv")
 
@@ -173,8 +173,13 @@ class MotionStore:
         states: Iterable[str] = ("walk",),
         loop: bool = True,
         overwrite: bool = False,
+        extract_frames: bool = True,
     ) -> MotionClip:
-        """Принять видеофайл как набор анимации."""
+        """Принять видеофайл как набор анимации.
+
+        Для GIF по умолчанию кадры раскладываются в PNG: отрисовщику не нужен
+        декодер, а fps и размеры попадают в метаданные.
+        """
         path = Path(source)
         if not path.is_file():
             raise MotionError(f"Файл не найден: {path}")
@@ -207,6 +212,10 @@ class MotionStore:
         target = directory / f"source{suffix}"
         target.write_bytes(data)
 
+        frames_written, gif_details = 0, {}
+        if container == "gif" and extract_frames:
+            frames_written, gif_details = self._extract_gif_frames(target, directory)
+
         metadata: dict[str, Any] = {
             "schema_version": _SCHEMA_VERSION,
             "clip_id": clip_id,
@@ -217,12 +226,15 @@ class MotionStore:
             "sha256": hashlib.sha256(data).hexdigest(),
             "states": _normalize_states(states),
             "loop": bool(loop),
-            "fps": None,
-            "frame_count": 0,
-            "width": None,
-            "height": None,
+            "fps": gif_details.get("fps"),
+            "frame_count": frames_written or 0,
+            "width": gif_details.get("width"),
+            "height": gif_details.get("height"),
             "added_at": _utc_now(),
+            "frames_extracted": bool(frames_written),
         }
+        if gif_details:
+            metadata["gif"] = gif_details
         self._write(directory, metadata)
         return MotionClip(
             clip_id=clip_id,
@@ -230,8 +242,51 @@ class MotionStore:
             directory=directory,
             metadata=metadata,
             source=target,
-            frames=(),
+            frames=tuple(
+                sorted(
+                    item
+                    for item in (directory / DIR_FRAMES).iterdir()
+                    if item.is_file() and item.suffix.lower() == ".png"
+                )
+            )
+            if (directory / DIR_FRAMES).is_dir()
+            else (),
         )
+
+    def _extract_gif_frames(
+        self,
+        gif_path: Path,
+        directory: Path,
+    ) -> tuple[int, dict[str, Any]]:
+        """Разложить GIF в PNG-кадры, чтобы отрисовщику не нужен был декодер."""
+        from .gif import GifError, decode_gif
+        from .png import write_png
+
+        try:
+            info, frames = decode_gif(gif_path)
+        except GifError as exc:
+            raise MotionError(f"{gif_path.name}: не удалось разобрать GIF ({exc})") from exc
+
+        frames_dir = directory / DIR_FRAMES
+        frames_dir.mkdir(exist_ok=True)
+        for index, frame in enumerate(frames):
+            write_png(
+                frames_dir / f"frame_{index:04d}.png",
+                frame.width,
+                frame.height,
+                frame.rgba,
+            )
+
+        fps = info.average_fps
+        details: dict[str, Any] = {
+            "frame_count": info.frame_count,
+            "loop_count": info.loop_count,
+            "delays_ms": list(info.delays_ms),
+            "fps": round(fps, 3) if fps else None,
+            "width": info.width,
+            "height": info.height,
+        }
+        return len(frames), details
 
     def import_frames(
         self,
