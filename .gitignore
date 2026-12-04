@@ -51,6 +51,13 @@ data/**
 models/**
 !models/**/
 !models/**/.gitkeep
+# GGUF-файлы GigaChat 4 (Q4_K_M — 23.3 ГБ) в Git не попадают ни при каких условиях
+*.gguf
+*.gguf.*
+*.safetensors
+
+# ---------- Собранные бинарники llama.cpp ----------
+vendor/
 
 # ---------- Логи ----------
 logs/**
