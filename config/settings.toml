@@ -34,6 +34,10 @@ scripts = "scripts"
 tests = "tests"
 # Пользовательские ресурсы (аватары, звуки, спрайты)
 assets = "data/assets"
+# Фотографии пользователя — источник для «оживления» персонажа
+photos = "data/assets/photos"
+# Наборы анимации движения (видео и кадры)
+motion = "data/assets/motion"
 
 # ------------------------------------------------------------
 # [ingestion] — что и как парсим
@@ -137,6 +141,30 @@ avatars = "data/assets/avatars"
 max_avatar_mb = 20
 # accepted форматы
 formats = [".png", ".jpg", ".jpeg", ".webp"]
+
+# ------------------------------------------------------------
+# [photos] — снимки пользователя для анимации персонажа
+# Раскладка: data/assets/photos/<id>/original.* + photo.json
+#           + previews/ + frames/ + cache/
+# ------------------------------------------------------------
+[photos]
+max_photo_mb = 25
+formats = [".png", ".jpg", ".jpeg", ".webp"]
+# Максимальная сторона производных превью (кроп, квадрат, фон)
+preview_max_side = 1024
+
+# ------------------------------------------------------------
+# [motion] — анимация движения персонажа
+# Файлы кладут в data/assets/motion/_inbox/, затем:
+#   python scripts/add_motion.py --import-inbox
+# Раскладка набора: data/assets/motion/<id>/
+#   source.mp4 | frames/ + motion.json
+# ------------------------------------------------------------
+[motion]
+max_motion_mb = 500
+video_formats = [".mp4", ".webm", ".mov", ".gif", ".avi", ".mkv"]
+frame_formats = [".png", ".webp", ".jpg", ".jpeg"]
+default_fps = 24
 
 # ------------------------------------------------------------
 # [logging]
