@@ -86,6 +86,71 @@ frame = presence.tick(1 / 30)   # dt в секундах
    реакции на курсор), добавляется новый `MotionController` с тем же интерфейсом:
    `move_to`, `stop`, `set_state`, `update(dt)`, `pose`.
 
+## Сценарий работы пса
+
+Поведение собрано в `src/rag_agent/agent/desktop.py` — класс `DesktopAgent`.
+Он не знает про Qt: двигает персонажа через `AgentPresence` и отдаёт кадры
+отрисовщику, а всё «экранное» приходит снаружи.
+
+| Что происходит | Метод | Анимация |
+|---|---|---|
+| Спит, пока не позовут | `sleep()` | `sleep` (цикл) |
+| Даёшь команду — просыпается | `wake()` | `wake` (один раз) → `idle` |
+| «Найди файл X» — идёт к файлу | `go_to_file(ref)` | `walk`, по прибытии `paw` |
+| «Исправь файл X» — ходит вдоль файла | `edit_file(ref, steps=3)` | `walk` + `paw` на каждой остановке |
+| Клик по псу — окно с командой | `click(point)` | `wake` при необходимости |
+
+Команды разбирает `agent/commands.py`:
+
+| Фраза | Intent | Что делает |
+|---|---|---|
+| «проснись», «вставай», «wake up» | `WAKE` | проигрывает пробуждение |
+| «спи», «усни», «отдыхай» | `SLEEP` | ложится спать |
+| «найди файл отчёт.docx», «invoice.pdf» | `FIND_FILE` | идёт к файлу, поднимает лапу |
+| «исправь файл notes.md», «правь notes.md» | `EDIT_FILE` | ходит вдоль файла, лапа на каждом шаге |
+| всё остальное | `ASK` | вопрос к RAG (`RagAgent.answer`) |
+
+Полный цикл в коде:
+
+```python
+from rag_agent.agent import AgentPresence, DesktopAgent, SimpleFileLocator
+
+presence = AgentPresence(settings)
+presence.load_motions()                      # sleep / walk / paw / wake
+
+agent = DesktopAgent(
+    presence,
+    locator=SimpleFileLocator(root, {"отчёт.md": (700, 300)}),  # от GUI
+    ask=lambda q: rag.answer(q).text,                          # RAG
+)
+
+agent.sleep()
+agent.tick(1 / 30)            # кадр: sleep
+agent.run_command("проснись") # wake (один раз) → idle
+agent.run_command("найди файл отчёт.md")   # walk → paw
+agent.run_command("исправь файл отчёт.md") # walk вдоль файла + paw
+agent.click((500, 400))       # окно команд → разбор → действие
+```
+
+Кадр приходит в отрисовщик:
+
+```python
+frame = agent.tick(1 / 30)
+frame.pose.state      # idle / walk / talk / sleep / wake / paw
+frame.pose.position   # координаты на экране
+frame.pose.facing     # +1 вправо, -1 влево
+frame.frames          # какие кадры играет
+frame.frame_index     # какой именно кадр рисовать
+frame.bubble          # реплика над головой
+```
+
+Два места подключаются из GUI и пока не реализованы:
+
+1. **`FileLocator`** — где иконка файла на экране (`locate(query) -> FileRef`).
+   Пока есть `SimpleFileLocator` для тестов и сценариев.
+2. **`CommandWindow`** — само окно ввода. Пока `HeadlessCommandWindow`
+   с заранее заданными ответами; настоящий диалог появится вместе с окном Qt.
+
 ## Своя картинка: человек, собака, кто угодно
 
 Есть два разных хранилища — не путать:
@@ -172,6 +237,37 @@ data/assets/motion/<clip_id>/
 
 `states` — к какому состоянию персонажа относится набор: `idle`, `walk`,
 `talk`, `think`, `sleep`. Один набор может закрывать несколько состояний.
+
+**GIF разбирается без внешних библиотек.** При импорте `assets/gif.py`
+декодирует кадры (LZW, прозрачность, disposal) и раскладывает их в
+`frames/frame_0000.png`, а `assets/png.py` пишет PNG. Поэтому отрисовщику
+не нужен ни Pillow, ни ffmpeg — только пути к PNG. Задержки кадров дают
+реальный fps (у `wake` он 13, у остальных 20).
+
+### Библиотека движений: состояние -> кадры
+
+```python
+presence = AgentPresence(settings)
+library = presence.load_motions()     # читает data/assets/motion
+frame = presence.tick(1 / 30)
+frame.frames, frame.frame_index       # какие кадры и какой рисовать
+```
+
+`MotionLibrary` раскладывает наборы по состояниям, `frame_at(frames, phase)`
+выбирает кадр по фазе. Приоритет источников кадров в тике:
+
+1. набор движения для текущего состояния (`walk`, `sleep`, `talk`, ...);
+2. кадры анимации фотографии (если движок их сгенерировал);
+3. статичная картинка (`image`).
+
+Текущая привязка наборов из `_inbox`:
+
+| Состояние | Набор | Кадров | fps |
+|---|---|---|---|
+| `idle` | `wake` | 36 | 13 |
+| `walk` | `walk` | 24 | 20 |
+| `talk` | `paw` | 44 | 20 |
+| `sleep` | `sleep` | 48 | 20 |
 
 Проверки при импорте: контейнер по первым байтам (`ftyp` у MP4/MOV,
 `1A45DFA3` у WebM, `GIF8` у GIF), лимит 500 МБ, у папки кадров — одинаковая
