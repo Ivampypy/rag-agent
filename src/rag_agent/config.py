@@ -39,6 +39,8 @@ _DEFAULT_PATHS: dict[str, str] = {
     "scripts": "scripts",
     "tests": "tests",
     "assets": "data/assets",
+    "photos": "data/assets/photos",
+    "motion": "data/assets/motion",
 }
 _DEFAULT_EXTENSIONS: tuple[str, ...] = (
     ".txt", ".md", ".markdown", ".rst",
@@ -66,6 +68,8 @@ class Paths:
     tests: Path
     assets: Path
     avatars: Path
+    photos: Path
+    motion: Path
     parsed_output: Path
 
     def anchors(self) -> dict[str, Path]:
@@ -83,6 +87,8 @@ class Paths:
             "tests": self.tests,
             "assets": self.assets,
             "avatars": self.avatars,
+            "photos": self.photos,
+            "motion": self.motion,
         }
 
     def ensure_dirs(self) -> None:
@@ -96,6 +102,8 @@ class Paths:
             self.logs,
             self.assets,
             self.avatars,
+            self.photos,
+            self.motion,
         ):
             ensure_dir(path)
 
@@ -202,6 +210,34 @@ class AssetsSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class PhotoSettings:
+    """Пользовательские фотографии, которые потом «оживляются»."""
+
+    max_photo_mb: int = 25
+    formats: tuple[str, ...] = (".png", ".jpg", ".jpeg", ".webp")
+    # Максимальная сторона производных превью (кроп, квадрат, фон)
+    preview_max_side: int = 1024
+
+    @property
+    def max_photo_bytes(self) -> int:
+        return self.max_photo_mb * 1024 * 1024
+
+
+@dataclass(frozen=True, slots=True)
+class MotionSettings:
+    """Наборы анимации движения персонажа."""
+
+    max_motion_mb: int = 500
+    video_formats: tuple[str, ...] = (".mp4", ".webm", ".mov", ".gif", ".avi", ".mkv")
+    frame_formats: tuple[str, ...] = (".png", ".webp", ".jpg", ".jpeg")
+    default_fps: float = 24.0
+
+    @property
+    def max_motion_bytes(self) -> int:
+        return self.max_motion_mb * 1024 * 1024
+
+
+@dataclass(frozen=True, slots=True)
 class Settings:
     """Полный набор настроек приложения."""
 
@@ -213,6 +249,8 @@ class Settings:
     llm: LLMSettings = field(default_factory=LLMSettings)
     agent: AgentSettings = field(default_factory=AgentSettings)
     assets: AssetsSettings = field(default_factory=AssetsSettings)
+    photos: PhotoSettings = field(default_factory=PhotoSettings)
+    motion: MotionSettings = field(default_factory=MotionSettings)
     logging_level: str = "INFO"
     raw: Mapping[str, Any] = field(default_factory=dict)
 
@@ -257,6 +295,8 @@ def load_settings(
     llm_section = payload.get("llm", {}) or {}
     agent_section = payload.get("agent", {}) or {}
     assets_section = payload.get("assets", {}) or {}
+    photos_section = payload.get("photos", {}) or {}
+    motion_section = payload.get("motion", {}) or {}
     logging_section = payload.get("logging", {}) or {}
 
     resolved = {
@@ -282,6 +322,8 @@ def load_settings(
         tests=resolved["tests"],
         assets=resolved["assets"],
         avatars=assets_dir,
+        photos=resolved["photos"],
+        motion=resolved["motion"],
         parsed_output=parsed_output,
     )
 
@@ -337,6 +379,23 @@ def load_settings(
         formats=_as_tuple(assets_section.get("formats"), (".png", ".jpg", ".jpeg", ".webp")),
     )
 
+    photos = PhotoSettings(
+        max_photo_mb=int(photos_section.get("max_photo_mb", 25)),
+        formats=_as_tuple(photos_section.get("formats"), (".png", ".jpg", ".jpeg", ".webp")),
+        preview_max_side=int(photos_section.get("preview_max_side", 1024)),
+    )
+
+    motion = MotionSettings(
+        max_motion_mb=int(motion_section.get("max_motion_mb", 500)),
+        video_formats=_as_tuple(
+            motion_section.get("video_formats"), (".mp4", ".webm", ".mov", ".gif", ".avi", ".mkv")
+        ),
+        frame_formats=_as_tuple(
+            motion_section.get("frame_formats"), (".png", ".webp", ".jpg", ".jpeg")
+        ),
+        default_fps=float(motion_section.get("default_fps", 24.0)),
+    )
+
     return Settings(
         paths=paths,
         ingestion=ingestion,
@@ -346,6 +405,8 @@ def load_settings(
         llm=llm,
         agent=agent,
         assets=assets,
+        photos=photos,
+        motion=motion,
         logging_level=str(logging_section.get("level", "INFO")).upper(),
         raw=payload,
     )
